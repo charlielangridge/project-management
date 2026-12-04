@@ -17,6 +17,7 @@ class CreateSettingsTable extends Migration
             $table->json('payload');
 
             $table->timestamps();
+            $table->unique(['group', 'name']);
         });
     }
 

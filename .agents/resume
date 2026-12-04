@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
+if [[ ! -e .env && ! -L .env && -f storage/app/orb-v2.sqlite ]]; then
+    # Create a key after snapshot activation so it is unique to this orb.
+    key=$(php artisan key:generate --show --no-ansi --no-interaction)
+    umask 077
+    sed -e "s|^APP_KEY=.*|APP_KEY=$key|" \
+        -e 's|^APP_DEBUG=.*|APP_DEBUG=false|' \
+        -e 's|^DB_CONNECTION=.*|DB_CONNECTION=sqlite|' \
+        -e 's|^DB_DATABASE=.*|DB_DATABASE=storage/app/orb-v2.sqlite|' \
+        -e 's|^BROADCAST_DRIVER=.*|BROADCAST_DRIVER=null|' \
+        -e 's|^MAIL_MAILER=.*|MAIL_MAILER=log|' \
+        .env.example > .env
+fi
