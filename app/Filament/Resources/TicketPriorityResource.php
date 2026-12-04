@@ -13,7 +13,6 @@ use Filament\Resources\Resource;
 use Filament\Tables\Table;
 use Filament\Actions;
 use Filament\Tables;
-use Guava\FilamentIconPicker\Tables\IconColumn;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 

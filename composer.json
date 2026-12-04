@@ -5,21 +5,21 @@
     "keywords": ["framework", "laravel"],
     "license": "MIT",
     "require": {
-        "php": "^8.2",
+        "php": "~8.5.0",
         "ext-iconv": "*",
         "dutchcodingcompany/filament-socialite": "^3.0",
-        "filament/filament": "^4.0",
-        "filament/spatie-laravel-media-library-plugin": "^4.0",
-        "filament/spatie-laravel-settings-plugin": "^4.0",
-        "guava/filament-icon-picker": "^3.0",
+        "filament/filament": "^5.0",
+        "filament/spatie-laravel-media-library-plugin": "^5.0",
+        "filament/spatie-laravel-settings-plugin": "^5.0",
+        "guava/filament-icon-picker": "^5.0",
         "guzzlehttp/guzzle": "^7.2",
         "jeffgreco13/filament-breezy": "^3.0",
-        "laravel/framework": "^12.0",
+        "laravel/framework": "^13.0",
         "laravel/sanctum": "^4.0",
-        "laravel/tinker": "^2.9",
+        "laravel/tinker": "^3.0",
         "league/oauth2-client": "^2.6",
-        "maatwebsite/excel": "^3.1",
-        "owenvoke/blade-fontawesome": "^2.1",
+        "maatwebsite/excel": "^4.0",
+        "owenvoke/blade-fontawesome": "^3.0",
         "protonemedia/laravel-verify-new-email": "^1.6",
         "pusher/pusher-php-server": "^7.2",
         "spatie/laravel-permission": "^6.0",
@@ -32,7 +32,7 @@
         "laravel/sail": "^1.0.1",
         "mockery/mockery": "^1.4.4",
         "nunomaduro/collision": "^8.0",
-        "phpunit/phpunit": "^11.0",
+        "phpunit/phpunit": "^12.0",
         "spatie/laravel-ignition": "^2.0"
     },
     "autoload": {
@@ -96,6 +96,6 @@
             "pestphp/pest-plugin": true
         }
     },
-    "minimum-stability": "dev",
+    "minimum-stability": "stable",
     "prefer-stable": true
 }

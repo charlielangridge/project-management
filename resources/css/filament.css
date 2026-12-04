@@ -4,6 +4,7 @@
 @source '../views';
 @source '../../app/Filament';
 @source '../../app/Livewire';
+@source '../../vendor/guava/filament-icon-picker/resources';
 
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';

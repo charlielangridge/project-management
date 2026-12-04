@@ -5,8 +5,8 @@ cd "$(dirname -- "${BASH_SOURCE[0]}")/.."
 stage=$(mktemp -d "$PWD/storage/app/orb-setup.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 
-# PHP 8.4 is the verified v2 beta runtime.
-packages=(composer unzip php8.4-cli php8.4-curl php8.4-gd php8.4-intl php8.4-mbstring php8.4-mysql php8.4-sqlite3 php8.4-xml php8.4-zip)
+# Keep the orb on the PHP minor declared in composer.json.
+packages=(composer unzip php8.5-cli php8.5-curl php8.5-gd php8.5-intl php8.5-mbstring php8.5-mysql php8.5-pgsql php8.5-sqlite3 php8.5-xml php8.5-zip)
 missing=()
 for package in "${packages[@]}"; do
     if [[ $(dpkg-query -W -f='${Status}' "$package" 2>/dev/null) != 'install ok installed' ]]; then
@@ -15,9 +15,9 @@ for package in "${packages[@]}"; do
 done
 
 if ((${#missing[@]})); then
-    echo 'Installing PHP 8.4, Composer and extensions'
+    echo 'Installing PHP 8.5, Composer and extensions'
     . /etc/os-release
-    if [[ $VERSION_CODENAME == bookworm && ! -f /etc/apt/sources.list.d/helper-php.list ]]; then
+    if [[ ! -f /etc/apt/sources.list.d/helper-php.list ]]; then
         if [[ ! -r /usr/share/keyrings/debsuryorg-archive-keyring.gpg ]]; then
             curl --compressed -fsSL --retry 2 https://packages.sury.org/debsuryorg-archive-keyring.deb \
                 -o "$stage/debsuryorg-archive-keyring.deb"
@@ -30,8 +30,8 @@ if ((${#missing[@]})); then
     time sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
 fi
 
-if [[ $(readlink -f /usr/bin/php) != /usr/bin/php8.4 ]]; then
-    sudo update-alternatives --set php /usr/bin/php8.4
+if [[ $(readlink -f /usr/bin/php) != /usr/bin/php8.5 ]]; then
+    sudo update-alternatives --set php /usr/bin/php8.5
 fi
 php --version | head -n 1
 node --version

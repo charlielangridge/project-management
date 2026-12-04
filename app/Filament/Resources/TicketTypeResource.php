@@ -13,8 +13,8 @@ use Filament\Resources\Resource;
 use Filament\Tables\Table;
 use Filament\Actions;
 use Filament\Tables;
-use Guava\FilamentIconPicker\Forms\IconPicker;
-use Guava\FilamentIconPicker\Tables\IconColumn;
+use Guava\IconPicker\Forms\Components\IconPicker;
+use Guava\IconPicker\Tables\Columns\IconColumn;
 
 class TicketTypeResource extends Resource
 {
