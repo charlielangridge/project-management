@@ -1,13 +1,11 @@
-<div class="kanban-record" data-id="{{ $record['id'] }}">
-    <button type="button" class="handle">
-        <x-heroicon-o-arrows-pointing-out class="w-5 h-5" />
-    </button>
+<div class="kanban-record" wire:key="ticket-{{ $record['id'] }}" data-id="{{ $record['id'] }}"
+     @if($canSort) wire:sort:item="{{ $record['id'] }}" @endif>
+    @if($canSort)
+        <button type="button" class="handle" wire:sort:handle aria-label="{{ __('Move ticket') }}">
+            <x-heroicon-o-arrows-pointing-out class="w-5 h-5" />
+        </button>
+    @endif
     <div class="record-info">
-        @if($this->isMultiProject())
-            <span class="record-subtitle">
-                {{ $record['project']->name }}
-            </span>
-        @endif
         <a href="{{ route('filament.admin.resources.tickets.view', $record['id']) }}"
            target="_blank"
            class="record-title">

@@ -25,21 +25,15 @@ class Kanban extends Page implements HasForms
     protected static bool $shouldRegisterNavigation = false;
 
     protected $listeners = [
-        'recordUpdated',
         'closeTicketDialog'
     ];
 
     public function mount(Project $project)
     {
+        $this->authorizeBoard($project);
         $this->project = $project;
         if ($this->project->type === 'scrum') {
             $this->redirect(route('filament.admin.pages.scrum.{project}', ['project' => $project]));
-        } elseif (
-            $this->project->owner_id != auth()->user()->id
-            &&
-            !$this->project->users->where('id', auth()->user()->id)->count()
-        ) {
-            abort(403);
         }
         $this->form->fill();
     }

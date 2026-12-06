@@ -11,6 +11,7 @@ use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Facades\Gate;
 
 class Board extends Page implements HasForms
 {
@@ -71,7 +72,8 @@ class Board extends Page implements HasForms
     public function search(): void
     {
         $data = $this->form->getState();
-        $project = Project::find($data['project']);
+        $project = Project::findOrFail($data['project']);
+        Gate::authorize('view', $project);
         if ($project->type === "scrum") {
             $this->redirect(route('filament.admin.pages.scrum.{project}', ['project' => $project]));
         } else {

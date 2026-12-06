@@ -7,41 +7,33 @@ use App\Models\Ticket;
 use App\Models\TicketPriority;
 use App\Models\TicketStatus;
 use App\Models\TicketType;
-use App\Models\User;
-use Closure;
 use Filament\Forms;
 use Filament\Schemas;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class IssueForm extends Component implements HasForms
 {
     use InteractsWithForms;
 
-    public Project|null $project = null;
-    public array $epics;
-    public array $sprints;
+    #[Locked]
+    public Project $project;
 
-    public function mount()
+    public array $data = [];
+
+    public function mount(Project $project)
     {
-        $this->initProject($this->project?->id);
-        if ($this->project?->status_type === 'custom') {
-            $defaultStatus = TicketStatus::where('project_id', $this->project->id)
-                ->where('is_default', true)
-                ->first()
-                ?->id;
-        } else {
-            $defaultStatus = TicketStatus::whereNull('project_id')
-                ->where('is_default', true)
-                ->first()
-                ?->id;
-        }
+        $this->project = $project;
+        $this->authorizeIssueForm();
         $this->form->fill([
-            'project_id' => $this->project?->id ?? null,
+            'project_id' => $project->id,
             'owner_id' => auth()->user()->id,
-            'status_id' => $defaultStatus,
+            'status_id' => $this->statuses()->where('is_default', true)->value('id'),
             'type_id' => TicketType::where('is_default', true)->first()?->id,
             'priority_id' => TicketPriority::where('is_default', true)->first()?->id
         ]);
@@ -52,15 +44,25 @@ class IssueForm extends Component implements HasForms
         return view('livewire.road-map.issue-form');
     }
 
-    private function initProject($projectId): void
+    public function hydrate(): void
     {
-        if ($projectId) {
-            $this->project = Project::where('id', $projectId)->first();
-        } else {
-            $this->project = null;
-        }
-        $this->epics = $this->project ? $this->project->epics->pluck('name', 'id')->toArray() : [];
-        $this->sprints = $this->project ? $this->project->sprints->pluck('name', 'id')->toArray() : [];
+        $this->authorizeIssueForm();
+    }
+
+    private function authorizeIssueForm(): void
+    {
+        Gate::authorize('view', $this->project);
+        Gate::authorize('create', Ticket::class);
+    }
+
+    private function statuses(): Builder
+    {
+        return TicketStatus::query()->where('project_id', $this->project->status_type === 'custom' ? $this->project->id : null);
+    }
+
+    public function form(Schemas\Schema $schema): Schemas\Schema
+    {
+        return $schema->statePath('data')->components($this->getFormSchema());
     }
 
     protected function getFormSchema(): array
@@ -72,25 +74,17 @@ class IssueForm extends Component implements HasForms
                         ->schema([
                             Forms\Components\Select::make('project_id')
                                 ->label(__('Project'))
-                                ->searchable()
-                                ->live()
-                                ->disabled($this->project != null)
+                                ->disabled()
                                 ->columnSpan(2)
-                                ->options(fn() => Project::where('owner_id', auth()->user()->id)
-                                    ->orWhereHas('users', function ($query) {
-                                        return $query->where('users.id', auth()->user()->id);
-                                    })->pluck('name', 'id')->toArray()
-                                )
-                                ->afterStateUpdated(fn(Closure $get) => $this->initProject($get('project_id')))
-                                ->required(),
+                                ->options(fn () => [$this->project->id => $this->project->name]),
 
                             Forms\Components\Select::make('sprint_id')
                                 ->label(__('Sprint'))
                                 ->searchable()
                                 ->live()
-                                ->visible(fn () => $this->project && $this->project->type === 'scrum')
+                                ->visible(fn () => $this->project->type === 'scrum')
                                 ->columnSpan(2)
-                                ->options(fn () => $this->sprints),
+                                ->options(fn () => $this->project->sprints()->pluck('name', 'id')),
 
                             Forms\Components\Select::make('epic_id')
                                 ->label(__('Epic'))
@@ -98,8 +92,8 @@ class IssueForm extends Component implements HasForms
                                 ->live()
                                 ->columnSpan(2)
                                 ->required()
-                                ->visible(fn () => $this->project && $this->project->type !== 'scrum')
-                                ->options(fn () => $this->epics),
+                                ->visible(fn () => $this->project->type !== 'scrum')
+                                ->options(fn () => $this->project->epics()->pluck('name', 'id')),
 
                             Forms\Components\TextInput::make('name')
                                 ->label(__('Ticket name'))
@@ -111,13 +105,13 @@ class IssueForm extends Component implements HasForms
                     Forms\Components\Select::make('owner_id')
                         ->label(__('Ticket owner'))
                         ->searchable()
-                        ->options(fn() => User::all()->pluck('name', 'id')->toArray())
+                        ->options(fn () => $this->project->contributors->pluck('name', 'id'))
                         ->required(),
 
                     Forms\Components\Select::make('responsible_id')
                         ->label(__('Ticket responsible'))
                         ->searchable()
-                        ->options(fn() => User::all()->pluck('name', 'id')->toArray()),
+                        ->options(fn () => $this->project->contributors->pluck('name', 'id')),
 
                     Schemas\Components\Grid::make()
                         ->columns(3)
@@ -126,19 +120,7 @@ class IssueForm extends Component implements HasForms
                             Forms\Components\Select::make('status_id')
                                 ->label(__('Ticket status'))
                                 ->searchable()
-                                ->options(function ($get) {
-                                    if ($this->project?->status_type === 'custom') {
-                                        return TicketStatus::where('project_id', $this->project->id)
-                                            ->get()
-                                            ->pluck('name', 'id')
-                                            ->toArray();
-                                    } else {
-                                        return TicketStatus::whereNull('project_id')
-                                            ->get()
-                                            ->pluck('name', 'id')
-                                            ->toArray();
-                                    }
-                                })
+                                ->options(fn () => $this->statuses()->pluck('name', 'id'))
                                 ->required(),
 
                             Forms\Components\Select::make('type_id')
@@ -175,7 +157,7 @@ class IssueForm extends Component implements HasForms
     public function submit(): void
     {
         $data = $this->form->getState();
-        Ticket::create($data);
+        $this->project->tickets()->create($data);
         Notification::make()
             ->success()
             ->title(__('Ticket successfully saved'))

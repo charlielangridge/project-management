@@ -7,22 +7,24 @@ use App\Models\Ticket;
 use App\Models\TicketPriority;
 use App\Models\TicketStatus;
 use App\Models\TicketType;
-use App\Models\User;
 use Filament\Schemas\Components\Grid;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
+use Livewire\Attributes\Locked;
 
 trait KanbanScrumHelper
 {
 
-    public bool $sortable = true;
-
-    public Project|null $project = null;
+    #[Locked]
+    public Project $project;
 
     public $users = [];
     public $types = [];
@@ -42,7 +44,7 @@ trait KanbanScrumHelper
                     Select::make('users')
                         ->label(__('Owners / Responsibles'))
                         ->multiple()
-                        ->options(User::all()->pluck('name', 'id')),
+                        ->options(fn () => $this->project->contributors->pluck('name', 'id')),
 
                     Select::make('types')
                         ->label(__('Ticket types'))
@@ -78,27 +80,46 @@ trait KanbanScrumHelper
         ];
     }
 
+    protected function authorizeBoard(Project $project): void
+    {
+        Gate::authorize('view', $project);
+    }
+
+    public function hydrateKanbanScrumHelper(): void
+    {
+        $this->authorizeBoard($this->project);
+    }
+
+    protected function boardStatuses(Project $project): Builder
+    {
+        return TicketStatus::query()->where('project_id', $project->status_type === 'custom' ? $project->id : null);
+    }
+
+    protected function boardTickets(Project $project): Builder
+    {
+        return $project->tickets()->getQuery()
+            ->when($project->type === 'scrum', function (Builder $query) use ($project) {
+                $sprint = $project->currentSprint;
+
+                return $sprint ? $query->where('sprint_id', $sprint->id) : $query->whereRaw('1 = 0');
+            });
+    }
+
+    public function canSort(): bool
+    {
+        return Gate::allows('View ticket') && Gate::allows('Update ticket')
+            && ! $this->users && ! $this->types && ! $this->priorities && ! $this->includeNotAffectedTickets;
+    }
+
     public function getStatuses(): Collection
     {
-        $query = TicketStatus::query();
-        if ($this->project && $this->project->status_type === 'custom') {
-            $query->where('project_id', $this->project->id);
-        } else {
-            $query->whereNull('project_id');
-        }
-        return $query->orderBy('order')
+        return $this->boardStatuses($this->project)->orderBy('order')
             ->get()
             ->map(function ($item) {
-                $query = Ticket::query();
-                if ($this->project) {
-                    $query->where('project_id', $this->project->id);
-                }
-                $query->where('status_id', $item->id);
                 return [
                     'id' => $item->id,
                     'title' => $item->name,
                     'color' => $item->color,
-                    'size' => $query->count(),
                     'add_ticket' => $item->is_default && auth()->user()->can('Create ticket')
                 ];
             });
@@ -106,12 +127,12 @@ trait KanbanScrumHelper
 
     public function getRecords(): Collection
     {
-        $query = Ticket::query();
-        if ($this->project->type === 'scrum') {
-            $query->where('sprint_id', $this->project->currentSprint->id);
+        $this->authorizeBoard($this->project);
+        if (! auth()->user()->can('View ticket')) {
+            return collect();
         }
-        $query->with(['project', 'owner', 'responsible', 'status', 'type', 'priority', 'epic']);
-        $query->where('project_id', $this->project->id);
+        $query = $this->boardTickets($this->project)
+            ->with(['responsible', 'type', 'priority', 'epic', 'relations.relation']);
         if (sizeof($this->users)) {
             $query->where(function ($query) {
                 return $query->whereIn('owner_id', $this->users)
@@ -127,50 +148,51 @@ trait KanbanScrumHelper
         if ($this->includeNotAffectedTickets) {
             $query->whereNull('responsible_id');
         }
-        $query->where(function ($query) {
-            return $query->where('owner_id', auth()->user()->id)
-                ->orWhere('responsible_id', auth()->user()->id)
-                ->orWhereHas('project', function ($query) {
-                    return $query->where('owner_id', auth()->user()->id)
-                        ->orWhereHas('users', function ($query) {
-                            return $query->where('users.id', auth()->user()->id);
-                        });
-                });
-        });
-        return $query->get()
+        return $query->orderBy('order')->orderBy('id')->get()
             ->map(fn(Ticket $item) => [
                 'id' => $item->id,
                 'code' => $item->code,
                 'title' => $item->name,
-                'owner' => $item->owner,
                 'type' => $item->type,
                 'responsible' => $item->responsible,
-                'project' => $item->project,
-                'status' => $item->status->id,
+                'status' => $item->status_id,
                 'priority' => $item->priority,
-                'epic' => $item->epic,
-                'relations' => $item->relations,
+                'epic' => $item->epic?->project_id === $this->project->id ? $item->epic : null,
+                'relations' => $item->relations->filter(fn ($link) => $link->relation?->project_id === $this->project->id),
                 'totalLoggedHours' => $item->totalLoggedSeconds ? $item->totalLoggedHours : null
             ]);
     }
 
     public function recordUpdated(int $record, int $newIndex, int $newStatus): void
     {
-        $ticket = Ticket::find($record);
-        if ($ticket) {
-            $ticket->order = $newIndex;
-            $ticket->status_id = $newStatus;
-            $ticket->save();
-            Notification::make()
-                ->success()
-                ->title(__('Ticket updated'))
-                ->send();
-        }
-    }
+        abort_unless($this->canSort(), 403);
+        abort_if($newIndex < 0, 422);
 
-    public function isMultiProject(): bool
-    {
-        return $this->project === null;
+        DB::transaction(function () use ($record, $newIndex, $newStatus) {
+            // Serialize moves even if the destination column is empty.
+            $project = Project::query()->lockForUpdate()->findOrFail($this->project->id);
+            $this->authorizeBoard($project);
+            $ticket = $this->boardTickets($project)->lockForUpdate()->findOrFail($record);
+            Gate::authorize('update', $ticket);
+            $source = $ticket->status_id;
+            $statuses = $this->boardStatuses($project)->whereKey([$source, $newStatus])->pluck('id');
+            abort_unless($statuses->contains($source) && $statuses->contains($newStatus), 404);
+
+            $columns = $this->boardTickets($project)->whereIn('status_id', [$source, $newStatus])
+                ->whereKeyNot($record)->orderBy('order')->orderBy('id')->lockForUpdate()->get()->groupBy('status_id');
+            $columns->getOrPut($newStatus, fn () => collect())->splice($newIndex, 0, [$ticket]);
+
+            foreach ($columns as $status => $tickets) {
+                foreach ($tickets->values() as $position => $item) {
+                    $item->fill(['status_id' => $status, 'order' => $position]);
+                    if ($item->isDirty()) {
+                        $item->save();
+                    }
+                }
+            }
+        });
+
+        Notification::make()->success()->title(__('Ticket updated'))->send();
     }
 
     public function filter(): void
@@ -186,6 +208,8 @@ trait KanbanScrumHelper
 
     public function createTicket(): void
     {
+        $this->authorizeBoard($this->project);
+        Gate::authorize('create', Ticket::class);
         $this->ticket = true;
     }
 
@@ -207,7 +231,7 @@ trait KanbanScrumHelper
         $heading .= '<div class="flex flex-col gap-1">';
         $heading .= '<span>' . __('Kanban');
         if ($this->project) {
-            $heading .= ' - ' . $this->project->name . '</span>';
+            $heading .= ' - ' . e($this->project->name) . '</span>';
         } else {
             $heading .= '</span><span class="text-xs text-gray-400">'
                 . __('Only default statuses are listed when no projects selected')
@@ -228,7 +252,7 @@ trait KanbanScrumHelper
         $heading .= '<div class="flex flex-col gap-1">';
         $heading .= '<span>' . __('Scrum');
         if ($this->project) {
-            $heading .= ' - ' . $this->project->name . '</span>';
+            $heading .= ' - ' . e($this->project->name) . '</span>';
         } else {
             $heading .= '</span><span class="text-xs text-gray-400">'
                 . __('Only default statuses are listed when no projects selected')
@@ -246,7 +270,7 @@ trait KanbanScrumHelper
                 '<div class="w-full flex flex-col gap-1">'
                 . '<div class="w-full flex items-center gap-2">'
                 . '<span class="bg-danger-500 px-2 py-1 rounded text-white text-sm">'
-                . $this->project->currentSprint->name
+                . e($this->project->currentSprint->name)
                 . '</span>'
                 . '<span class="text-xs text-gray-400">'
                 . __('Started at:') . ' ' . $this->project->currentSprint->started_at->format(__('Y-m-d')) . ' - '
@@ -259,7 +283,7 @@ trait KanbanScrumHelper
                 . '</span>'
                 . '</div>'
                 . ($this->project->nextSprint ? '<span class="text-xs text-primary-500 font-medium">'
-                    . __('Next sprint:') . ' ' . $this->project->nextSprint->name . ' - '
+                    . __('Next sprint:') . ' ' . e($this->project->nextSprint->name) . ' - '
                     . __('Starts at:') . ' ' . $this->project->nextSprint->starts_at->format(__('Y-m-d'))
                     . ' (' . __('in') . ' ' . $this->project->nextSprint->starts_at->diffForHumans() . ')'
                     . '</span>'

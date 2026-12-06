@@ -1,0 +1,32 @@
+name: v2 checks
+
+on:
+  push:
+    branches: [v2-orb-setup]
+  pull_request:
+    branches: [v2-orb-setup]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: curl, gd, intl, mbstring, pdo_sqlite, xml, zip
+          coverage: none
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: npm ci
+      - run: npm run build
+      - run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          vendor/bin/phpunit --fail-on-deprecation
