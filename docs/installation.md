@@ -157,18 +157,17 @@ The last step before being able to serve the **Helper** platform is the installa
 php artisan migrate
 ```
 
-3. Run database seeder, to insert default **user**, **referentials** and **permissions** used by the platfom:
+3. On a fresh installation only, seed reference data and permissions. Seeding does not create or promote any user:
 
 ```bash
 php artisan db:seed
 ```
 
-> The credentials of the default user created by importing the SQL script in the third step are:
-> 
-> - **Email address**: john.doe@helper.app
-> - **Password** : Passw@rd
-> 
-> This user has **all permissions** link to it's account
+### First administrator on Laravel Cloud
+
+1. Back up an existing database. Deploy with `php artisan migrate --force` before serving requests with `SESSION_DRIVER=database`; the `sessions` table is separate from Breezy sessions. On a new database only, run `php artisan db:seed --force` for the reference data. Do not reseed a populated database.
+2. Open an interactive shell for the deployed app and run `php artisan app:bootstrap-admin` **once**, outside automated deploy hooks. Enter a real name and a previously unused email, then enter and confirm a unique 16–72 byte password at the hidden prompts. Do not put the password in command arguments, Cloud logs, or chat. The account is already verified; no email is sent. The command creates a `Bootstrap administrator` role as its one-time marker; keep it in place and use the Users UI for subsequent accounts.
+3. Sign in at `/login`, then reload the dashboard to confirm the database-backed session survives another request. On an upgraded database, check for the old demo account `john.doe@helper.app`; disable it and revoke its sessions and tokens before exposing the app. Removing seed credentials does not remove accounts from an existing database. Do not import the legacy SQL dump on Cloud.
 
 > Last thing before you can server the project you need to use the following command to generate vite assets:
 > 
