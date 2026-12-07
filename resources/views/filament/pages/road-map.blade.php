@@ -15,12 +15,14 @@
                     </button>
                 </form>
                 <div class="flex items-center gap-2">
-                    @if(auth()->user()->can('Create ticket'))
+                    @if($project && auth()->user()->can('update', $project))
                         <button wire:click="createEpic" wire:loading.attr="disabled"
                                 class="flex items-center gap-2 bg-primary-500 hover:bg-primary-600 px-3 py-1
                                 text-white rounded">
                             <x-heroicon-o-plus class="w-4 h-4" /> {{ __('Epic') }}
                         </button>
+                    @endif
+                    @if($project && auth()->user()->can('Create ticket'))
                         <button wire:click="createTicket" wire:loading.attr="disabled"
                                 class="flex items-center gap-2 bg-success-500 hover:bg-success-600 px-3 py-1
                                 text-white rounded">
@@ -40,7 +42,7 @@
         </div>
     </x-filament::card>
 
-    @if($epic)
+    @if($epic || $creatingEpic)
         <!-- Epic modal -->
         <div class="dialog-container">
             <div class="dialog dialog-lg">
@@ -48,7 +50,7 @@
                     {{ __($epic && $epic->id ? 'Update Epic' : 'Create Epic') }}
                 </div>
                 <div class="dialog-content">
-                    @livewire('road-map.epic-form', ['epic' => $epic])
+                    @livewire('road-map.epic-form', ['project' => $project, 'epic' => $epic], key('epic-' . ($epic?->id ?? $project->id . '-new')))
                 </div>
             </div>
         </div>
@@ -93,7 +95,7 @@
                         const data = task.getAllData();
                         const meta = data.pDataObject.meta;
                         if (meta.epic) {
-                            Livewire.emit('updateEpic', meta.id);
+                            Livewire.dispatch('updateEpic', { epicId: meta.id });
                         } else {
                             window.open('/tickets/share/' + meta.slug, '_blank');
                         }

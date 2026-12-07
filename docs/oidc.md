@@ -1,5 +1,7 @@
 # OIDC Connect
 
+> Historical setup only: OIDC routes are disabled in the form-login rollout. Use the [first administrator and activation procedures](installation.md) instead.
+
 The Helper has an authentication layer that let you configure your Open ID provider, so your users can use an SSO to authenticate to the Helper application.
 
 ## Configuration

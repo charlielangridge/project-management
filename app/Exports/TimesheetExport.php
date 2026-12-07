@@ -41,6 +41,7 @@ class TimesheetExport implements FromCollection, WithHeadings
         $collection = collect();
 
         $hours = TicketHour::where('user_id', auth()->user()->id)
+            ->whereHas('ticket', fn ($tickets) => $tickets->visibleTo(auth()->user()))
             ->whereBetween('created_at', [$this->params['start_date'], $this->params['end_date']])
             ->get();
 

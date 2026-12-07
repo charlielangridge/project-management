@@ -37,7 +37,7 @@ class ProjectHoursExport implements FromCollection, WithHeadings
     public function collection(): Collection
     {
         $collection = collect();
-        $this->project->tickets
+        $this->project->tickets()->visibleTo(auth()->user())->get()
             ->filter(fn($ticket) => $ticket->hours()->count())
             ->each(fn ($ticket) =>
                 $ticket->hours

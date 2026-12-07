@@ -27,16 +27,16 @@ class FavoriteProjects extends BaseWidget
 
     public function getStats(): array
     {
-        $favoriteProjects = auth()->user()->favoriteProjects;
+        $favoriteProjects = auth()->user()->favoriteProjects()->forMember(auth()->user())->get();
         $stats = [];
         foreach ($favoriteProjects as $project) {
             $ticketsCount = $project->tickets()->count();
             $contributorsCount = $project->contributors->count();
             $stats[] = Stat::make('', new HtmlString('
                     <div class="flex items-center gap-2 -mt-2 text-lg">
-                        <div style=\'background-image: url("' . $project->cover . '")\'
+                        <div style=\'background-image: url("' . e($project->cover) . '")\'
                              class="w-8 h-8 bg-cover bg-center bg-no-repeat"></div>
-                        <span>' . $project->name . '</span>
+                        <span>' . e($project->name) . '</span>
                     </div>
                 '))
                 ->color('success')

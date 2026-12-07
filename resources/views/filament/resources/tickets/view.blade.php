@@ -46,7 +46,7 @@
                     {{ __('Content') }}
                 </span>
                 <div class="w-full prose">
-                    {!! $record->content !!}
+                    {!! str($record->content)->sanitizeHtml() !!}
                 </div>
             </div>
         </x-filament::card>
@@ -201,6 +201,7 @@
                     </span>
                     <div class="w-full text-gray-500">
                         @foreach($record->relations as $relation)
+                            @continue(! $relation->relation || auth()->user()->cannot('view', $relation->relation))
                             <div class="w-full flex items-center gap-1 text-xs">
                                 <span class="rounded px-2 py-1 text-white
                                              bg-{{ config('system.tickets.relations.colors.' . $relation->type) }}-600">
@@ -271,7 +272,7 @@
                                 {{ $comment->created_at->format('Y-m-d g:i A') }}
                                 ({{ $comment->created_at->diffForHumans() }})
                             </span>
-                            @if($this->isAdministrator() || $comment->user_id === auth()->user()->id)
+                            @if($this->canManageComment($comment))
                                 <div class="actions flex items-center gap-2">
                                     <button type="button" wire:click="editComment({{ $comment->id }})"
                                             class="text-primary-500 text-xs hover:text-primary-600 hover:underline">
@@ -286,7 +287,7 @@
                             @endif
                         </div>
                         <div class="w-full prose">
-                            {!! $comment->content !!}
+                            {!! str($comment->content)->sanitizeHtml() !!}
                         </div>
                     </div>
                 @endforeach

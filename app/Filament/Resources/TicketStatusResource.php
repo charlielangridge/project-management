@@ -16,6 +16,11 @@ use Filament\Tables;
 
 class TicketStatusResource extends Resource
 {
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->whereNull('project_id');
+    }
+
     protected static ?string $model = TicketStatus::class;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-clipboard';

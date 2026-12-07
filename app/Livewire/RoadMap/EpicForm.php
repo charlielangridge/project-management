@@ -4,7 +4,6 @@ namespace App\Livewire\RoadMap;
 
 use App\Models\Epic;
 use App\Models\Project;
-use App\Models\Ticket;
 use Filament\Forms\Components\DatePicker;
 use Filament\Schemas\Components\Grid;
 use Filament\Forms\Components\Select;
@@ -12,24 +11,39 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class EpicForm extends Component implements HasForms
 {
     use InteractsWithForms;
 
-    public Epic $epic;
-    public array $epics = [];
+    #[Locked]
+    public Project $project;
 
-    public function mount()
+    #[Locked]
+    public ?Epic $epic = null;
+
+    public array $data = [];
+
+    public function mount(Project $project, ?Epic $epic = null): void
     {
-        $query = Epic::query();
-        $query->where('project_id', $this->epic->project_id);
-        if ($this->epic->id) {
-            $query->where('id', '<>', $this->epic->id);
-        }
-        $this->epics = $query->get()->pluck('name', 'id')->toArray();
-        $this->form->fill($this->epic->toArray());
+        $this->project = $project;
+        $this->epic = $epic;
+        $this->hydrate();
+        $this->form->fill(['project_id' => $project->id, ...($epic?->attributesToArray() ?? [])]);
+    }
+
+    public function hydrate(): void
+    {
+        Gate::authorize('update', $this->project);
+        abort_if($this->epic && $this->epic->project_id !== $this->project->id, 404);
+    }
+
+    protected function getFormStatePath(): string
+    {
+        return 'data';
     }
 
     public function render()
@@ -45,12 +59,13 @@ class EpicForm extends Component implements HasForms
                     Select::make('project_id')
                         ->label(__('Project'))
                         ->disabled()
-                        ->options(Project::all()->pluck('name', 'id')),
+                        ->options([$this->project->id => $this->project->name]),
 
                     Select::make('parent_id')
                         ->label(__('Parent epic'))
                         ->searchable()
-                        ->options($this->epics),
+                        ->options(fn () => $this->project->epics()
+                            ->when($this->epic, fn ($query) => $query->whereKeyNot($this->epic->id))->pluck('name', 'id')),
                 ]),
 
             TextInput::make('name')
@@ -74,12 +89,12 @@ class EpicForm extends Component implements HasForms
     public function submit(): void
     {
         $data = $this->form->getState();
-        $this->epic->project_id = $data['project_id'];
-        $this->epic->parent_id = $data['parent_id'];
-        $this->epic->name = $data['name'];
-        $this->epic->starts_at = $data['starts_at'];
-        $this->epic->ends_at = $data['ends_at'];
-        $this->epic->save();
+        unset($data['project_id']);
+        if ($this->epic) {
+            $this->epic->update($data);
+        } else {
+            $this->project->epics()->create($data);
+        }
         Notification::make()
             ->success()
             ->title(__('Epic successfully saved'))
@@ -94,10 +109,8 @@ class EpicForm extends Component implements HasForms
 
     public function delete(): void
     {
-        $this->epic->tickets->each(function (Ticket $ticket) {
-            $ticket->epic_id = null;
-            $ticket->save();
-        });
+        abort_unless($this->epic, 404);
+        $this->epic->tickets()->where('project_id', $this->project->id)->update(['epic_id' => null]);
         $this->epic->delete();
         $this->dispatch('closeEpicDialog', refresh: true);
     }

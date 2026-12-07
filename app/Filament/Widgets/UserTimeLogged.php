@@ -2,7 +2,6 @@
 
 namespace App\Filament\Widgets;
 
-use App\Models\Ticket;
 use App\Models\User;
 use Filament\Widgets\ChartWidget;
 
@@ -34,14 +33,14 @@ class UserTimeLogged extends ChartWidget
 
     public function getData(): array
     {
-        $query = User::query();
-        $query->has('hours');
-        $query->limit(10);
+        $visibleHours = fn ($hours) => $hours->whereHas('ticket', fn ($tickets) => $tickets->visibleTo(auth()->user()));
+        $users = User::whereHas('hours', $visibleHours)
+            ->withSum(['hours' => $visibleHours], 'value')->limit(10)->get();
         return [
             'datasets' => [
                 [
                     'label' => __('Total time logged (hours)'),
-                    'data' => $query->get()->pluck('totalLoggedInHours')->toArray(),
+                    'data' => $users->pluck('hours_sum_value')->toArray(),
                     'backgroundColor' => [
                         'rgba(54, 162, 235, .6)'
                     ],
@@ -50,7 +49,7 @@ class UserTimeLogged extends ChartWidget
                     ],
                 ],
             ],
-            'labels' => $query->get()->pluck('name')->toArray(),
+            'labels' => $users->pluck('name')->toArray(),
         ];
     }
 }

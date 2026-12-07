@@ -77,6 +77,6 @@ class ProjectPolicy
      */
     public function delete(User $user, Project $project)
     {
-        return $user->can('Delete project');
+        return $user->can('Delete project') && $this->update($user, $project);
     }
 }

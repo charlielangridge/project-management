@@ -40,16 +40,7 @@ class LatestComments extends BaseWidget
             ->query(
                 TicketComment::query()
                     ->limit(5)
-                    ->whereHas('ticket', function ($query) {
-                        return $query->where('owner_id', auth()->user()->id)
-                            ->orWhere('responsible_id', auth()->user()->id)
-                            ->orWhereHas('project', function ($query) {
-                                return $query->where('owner_id', auth()->user()->id)
-                                    ->orWhereHas('users', function ($query) {
-                                        return $query->where('users.id', auth()->user()->id);
-                                    });
-                            });
-                    })
+                    ->whereHas('ticket', fn ($query) => $query->visibleTo(auth()->user()))
                     ->latest()
             )
             ->paginated(false)
@@ -60,15 +51,15 @@ class LatestComments extends BaseWidget
                         return new HtmlString('
                         <div class="flex flex-col gap-1">
                             <span class="text-gray-400 font-medium text-xs">
-                                ' . $state->project->name . '
+                                ' . e($state->project->name) . '
                             </span>
                             <span>
-                                <a href="' . route('filament.admin.resources.tickets.share', $state->code)
+                                <a href="' . e(route('filament.admin.resources.tickets.share', $state->code))
                             . '" target="_blank" class="text-primary-500 text-sm hover:underline">'
-                            . $state->code
+                            . e($state->code)
                             . '</a>
                                 <span class="text-sm text-gray-400">|</span> '
-                            . $state->name . '
+                            . e($state->name) . '
                             </span>
                         </div>
                     ');
@@ -91,8 +82,9 @@ class LatestComments extends BaseWidget
                     ->modalSubmitActionLabel(__('View ticket'))
                     ->form([
                         RichEditor::make('content')
+                            ->fileAttachments(false)
                             ->label(__('Content'))
-                            ->default(fn($record) => $record->content)
+                            ->default(fn($record) => Str::sanitizeHtml($record->content))
                             ->disabled()
                     ])
                     ->action(

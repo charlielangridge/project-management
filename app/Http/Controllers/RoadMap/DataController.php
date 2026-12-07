@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\Ticket;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 
 class DataController extends Controller
 {
@@ -20,16 +21,8 @@ class DataController extends Controller
      */
     public function data(Project $project): JsonResponse
     {
-        $project = Project::where(function ($query) {
-            return $query->where('owner_id', auth()->user()->id)
-                ->orWhereHas('users', function ($query) {
-                    return $query->where('users.id', auth()->user()->id);
-                });
-        })->where('id', $project->id)->first();
-        if (!$project) {
-            return response()->json([]);
-        }
-        $epics = Epic::where('project_id', $project->id)->get();
+        Gate::authorize('view', $project);
+        $epics = $project->epics()->get();
         return response()->json($this->formatResponse($epics, $project));
     }
 
@@ -44,11 +37,11 @@ class DataController extends Controller
         $results = collect();
         foreach ($epics->sortBy('id') as $epic) {
             $results->push(collect($this->epicObj($epic)));
-            foreach ($epic->tickets as $ticket) {
+            foreach ($epic->tickets()->where('project_id', $project->id)->visibleTo(auth()->user())->get() as $ticket) {
                 $results->push(collect($this->ticketObj($epic, $ticket)));
             }
         }
-        $tickets = Ticket::where('project_id', $project->id)->whereNull('epic_id')
+        $tickets = $project->tickets()->visibleTo(auth()->user())->whereNull('epic_id')
             ->orderBy('epic_id')->orderBy('id')->get();
         foreach ($tickets as $ticket) {
             $results->push(collect($this->ticketObj(null, $ticket)));
@@ -66,7 +59,7 @@ class DataController extends Controller
     {
         return [
             "pID" => $epic->id,
-            "pName" => $epic->name,
+            "pName" => e($epic->name),
             "pStart" => $epic->starts_at->format('Y-m-d'),
             "pEnd" => $epic->ends_at->format('Y-m-d') . " 23:59:59",
             "pClass" => "g-custom-task",
@@ -102,13 +95,13 @@ class DataController extends Controller
         $pComp = round($ticket->completudePercentage, 0);
         return [
             "pID" => ($epic?->id ?? "N") . $ticket->id,
-            "pName" => $ticket->name,
+            "pName" => e($ticket->name),
             "pStart" => "",
             "pEnd" => "",
             "pClass" => "g-custom-task",
             "pLink" => "",
             "pMile" => 0,
-            "pRes" => $ticket->responsible?->name ?? "",
+            "pRes" => e($ticket->responsible?->name ?? ""),
             "pComp" => min($pComp, 100),
             "pGroup" => 0,
             "pParent" => $epic?->id ?? "",

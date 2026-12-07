@@ -88,7 +88,7 @@
     },
     "extra": {
         "laravel": {
-            "dont-discover": []
+            "dont-discover": ["dutchcodingcompany/filament-socialite"]
         }
     },
     "config": {

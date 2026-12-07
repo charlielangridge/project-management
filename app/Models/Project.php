@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +25,12 @@ class Project extends Model implements HasMedia
     protected $appends = [
         'cover'
     ];
+
+    public function scopeForMember(Builder $query, User $user): Builder
+    {
+        return $query->where(fn (Builder $projects) => $projects->where('owner_id', $user->id)
+            ->orWhereHas('users', fn (Builder $users) => $users->whereKey($user->id)));
+    }
 
     public function owner(): BelongsTo
     {
@@ -102,7 +109,7 @@ class Project extends Model implements HasMedia
         return new Attribute(
             get: fn() => $this->media('cover')?->first()?->getFullUrl()
                 ??
-                'https://ui-avatars.com/api/?background=3f84f3&color=ffffff&name=' . $this->name
+                'https://ui-avatars.com/api/?background=3f84f3&color=ffffff&name=' . rawurlencode($this->name)
         );
     }
 

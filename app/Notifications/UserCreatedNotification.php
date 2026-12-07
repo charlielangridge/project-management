@@ -22,6 +22,12 @@ class UserCreatedNotification extends Notification implements ShouldQueue
     public function __construct(User $user)
     {
         $this->user = $user;
+        $this->afterCommit();
+    }
+
+    public function shouldSend(User $notifiable, string $channel): bool
+    {
+        return $notifiable->creation_token !== null;
     }
 
     /**

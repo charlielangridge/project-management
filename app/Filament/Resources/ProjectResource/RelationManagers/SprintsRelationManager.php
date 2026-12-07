@@ -10,7 +10,7 @@ use Filament\Schemas;
 use Filament\Schemas\Schema;
 use Filament\Forms\Get;
 use Filament\Forms\Set;
-use Filament\Notifications\Actions\Action;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Table;
@@ -216,10 +216,10 @@ class SprintsRelationManager extends RelationManager
                                     foreach ($record->project->tickets as $ticket) {
                                         $results[$ticket->id] = new HtmlString(
                                             '<div class="w-full flex justify-between items-center">'
-                                            . '<span>' . $ticket->name . '</span>'
+                                            . '<span>' . e($ticket->name) . '</span>'
                                             . ($ticket->sprint ? '<span class="text-xs font-medium '
                                                 . ($ticket->sprint_id == $record->id ? 'bg-gray-100 text-gray-600' : 'bg-danger-500 text-white')
-                                                . ' px-2 py-1 rounded">' . $ticket->sprint->name . '</span>' : '')
+                                                . ' px-2 py-1 rounded">' . e($ticket->sprint->name) . '</span>' : '')
                                             . '</div>'
                                         );
                                     }
@@ -229,8 +229,11 @@ class SprintsRelationManager extends RelationManager
                     ])
                     ->action(function (Sprint $record, array $data): void {
                         $tickets = $data['tickets'];
-                        Ticket::where('sprint_id', $record->id)->update(['sprint_id' => null]);
-                        Ticket::whereIn('id', $tickets)->update(['sprint_id' => $record->id]);
+                        \Illuminate\Support\Facades\Gate::authorize('update', $record);
+                        $eligible = $record->project->tickets()->visibleTo(auth()->user())->whereKey($tickets);
+                        abort_unless($eligible->count() === count($tickets), 404);
+                        $record->project->tickets()->where('sprint_id', $record->id)->update(['sprint_id' => null]);
+                        $eligible->update(['sprint_id' => $record->id]);
                         Notification::make()
                             ->success()
                             ->title(__('Tickets associated with sprint'))

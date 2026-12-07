@@ -65,7 +65,7 @@ class TicketCreated extends Notification implements ShouldQueue
         return FilamentNotification::make()
             ->title(__('New ticket created'))
             ->icon('heroicon-o-ticket')
-            ->body(fn() => $this->ticket->name)
+            ->body(fn() => e($this->ticket->name))
             ->actions([
                 Action::make('view')
                     ->link()

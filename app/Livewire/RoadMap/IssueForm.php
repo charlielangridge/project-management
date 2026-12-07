@@ -138,6 +138,7 @@ class IssueForm extends Component implements HasForms
                 ]),
 
             Forms\Components\RichEditor::make('content')
+                ->fileAttachments(false)
                 ->label(__('Ticket content'))
                 ->required()
                 ->columnSpan(2),

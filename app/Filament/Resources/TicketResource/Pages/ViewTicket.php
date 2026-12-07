@@ -13,11 +13,15 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
-use Filament\Notifications\Actions\Action;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Actions;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Schema;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ViewTicket extends ViewRecord
@@ -31,7 +35,10 @@ class ViewTicket extends ViewRecord
 
     protected $listeners = ['doDeleteComment'];
 
-    public $selectedCommentId;
+    #[Locked]
+    public ?int $selectedCommentId = null;
+
+    public array $commentData = [];
 
     public function mount($record): void
     {
@@ -163,29 +170,27 @@ class ViewTicket extends ViewRecord
         $this->tab = $tab;
     }
 
-    public function getFormSchema(): array
+    public function form(Schema $schema): Schema
     {
-        return [
+        return $schema->disabled(false)->statePath('commentData')->components([
             RichEditor::make('comment')
+                ->fileAttachments(false)
                 ->hiddenLabel()
                 ->placeholder(__('Type a new comment'))
                 ->required()
-        ];
+        ]);
     }
 
     public function submitComment(): void
     {
-        $data = $this->form->getState();
+        Gate::authorize('view', $this->record);
+        $content = Str::sanitizeHtml($this->form->getState()['comment']);
         if ($this->selectedCommentId) {
-            TicketComment::where('id', $this->selectedCommentId)
-                ->update([
-                    'content' => $data['comment']
-                ]);
+            $this->editableComment($this->selectedCommentId)->update(['content' => $content]);
         } else {
-            TicketComment::create([
+            $this->record->comments()->create([
                 'user_id' => auth()->user()->id,
-                'ticket_id' => $this->record->id,
-                'content' => $data['comment']
+                'content' => $content,
             ]);
         }
         $this->record->refresh();
@@ -196,26 +201,33 @@ class ViewTicket extends ViewRecord
             ->send();
     }
 
-    public function isAdministrator(): bool
+    public function canManageComment(TicketComment $comment): bool
     {
-        return $this->record
-                ->project
-                ->users()
-                ->where('users.id', auth()->user()->id)
-                ->where('role', 'administrator')
-                ->count() != 0;
+        return $comment->user_id === auth()->id()
+            || $this->record->project->users()->whereKey(auth()->id())
+                ->wherePivot('role', config('system.projects.affectations.roles.can_manage'))->exists();
+    }
+
+    private function editableComment(int $id): TicketComment
+    {
+        Gate::authorize('view', $this->record);
+        $comment = $this->record->comments()->findOrFail($id);
+        abort_unless($this->canManageComment($comment), 403);
+
+        return $comment;
     }
 
     public function editComment(int $commentId): void
     {
         $this->form->fill([
-            'comment' => $this->record->comments->where('id', $commentId)->first()?->content
+            'comment' => Str::sanitizeHtml($this->editableComment($commentId)->content),
         ]);
         $this->selectedCommentId = $commentId;
     }
 
     public function deleteComment(int $commentId): void
     {
+        $this->editableComment($commentId);
         Notification::make()
             ->warning()
             ->title(__('Delete confirmation'))
@@ -226,7 +238,7 @@ class ViewTicket extends ViewRecord
                     ->color('danger')
                     ->button()
                     ->close()
-                    ->emit('doDeleteComment', compact('commentId')),
+                    ->dispatch('doDeleteComment', compact('commentId')),
                 Action::make('cancel')
                     ->label(__('Cancel'))
                     ->close()
@@ -237,7 +249,7 @@ class ViewTicket extends ViewRecord
 
     public function doDeleteComment(int $commentId): void
     {
-        TicketComment::where('id', $commentId)->delete();
+        $this->editableComment($commentId)->delete();
         $this->record->refresh();
         Notification::make()
             ->success()

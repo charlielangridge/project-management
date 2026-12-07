@@ -132,19 +132,15 @@ Verify the sender address or its domain in Postmark before testing. For an async
 
 ### Account activation smoke test
 
-1. Once a live send is approved, use the Cloud application shell to run `php artisan tinker`. Create a fresh database user with a unique test inbox you control (replace the example address):
-
-   ```php
-   App\Models\User::create(['name' => 'Postmark Smoke', 'email' => 'replace-with-your-test-inbox@example.com', 'type' => 'db'])->id;
-   ```
-
-   Set `type` explicitly: the account model checks it before the database applies its default. The admin create form currently omits it, so that form does not reliably exercise the activation notification.
-2. With `sync`, `UserCreatedNotification` runs during user creation. For an asynchronous test, check that the worker processes it without a failed job. In Postmark Activity, confirm delivery to the test inbox from `project-management@gandamediasolutions.com`; also confirm the inbox received **Validate your account**.
-3. Open **Verify my account** in a signed-out session. Check that the link points to the app's public HTTPS URL and opens the password form; submit a test password and confirm the account is verified. Remove the disposable user when done.
+1. Once a live send is approved, sign in as the bootstrapped administrator and use **Users → New user** to invite a dedicated test inbox with a non-admin role. This form creates a `db` account and queues its activation notification after the account and role are saved. The backend has no public registration, social callback, or OIDC routes; form login is the only sign-in path for this rollout.
+2. With `sync`, the notification runs after the create transaction commits, without a worker. Check Postmark Activity and the inbox for **Validate your account** from the configured sender. For an asynchronous test, check the worker and failed-jobs table separately.
+3. Open **Verify my account** in a signed-out session. Check the link uses the public HTTPS app URL, set a password, then sign out and sign back in through `/login`. Confirm the original link cannot be reused. Remove the disposable user when done.
 
 ## Object Storage on Laravel Cloud
 
 Attach the bucket to the Project Manager environment as disk `private`, mark it as the default, and redeploy with the locked `league/flysystem-aws-s3-v3` adapter. Laravel Cloud registers the named disk and sets `FILESYSTEM_DISK`; make sure no custom setting points the default at another disk. There is no need to define `private` in `config/filesystems.php` or copy bucket credentials into app configuration.
+
+Keep Cloud object storage private and do not enable a public bucket domain. Upload a sample file using a ticket editor, confirm the media row stores `disk=private`, download as a project member, and check the same app link as a guest, a non-member, and after revoking membership. Also verify that the unsigned object URL cannot be opened and that the app link returns a download, not a redirect to S3. Check the upload CORS policy and lifecycle for Livewire's temporary objects. Inventory pre-existing ticket media and inline rich-editor uploads: files on other disks are not served by the new download endpoint. Migrate files to the private bucket and remove any public copies or links before sign-off; no automatic move occurs.
 
 ## Database
 

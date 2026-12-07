@@ -6,6 +6,7 @@ use App\Notifications\TicketCreated;
 use App\Notifications\TicketStatusUpdated;
 use Carbon\CarbonInterval;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +25,20 @@ class Ticket extends Model implements HasMedia
         'status_id', 'project_id', 'code', 'order', 'type_id',
         'priority_id', 'estimation', 'epic_id', 'sprint_id'
     ];
+
+    public static function attachmentDisk(): string
+    {
+        return ! config('filesystems.disks.private') && app()->environment('local', 'testing')
+            ? 'local'
+            : 'private';
+    }
+
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return $user->can('View ticket')
+            ? $query->whereHas('project', fn (Builder $projects) => $projects->withoutTrashed()->forMember($user))
+            : $query->whereRaw('1 = 0');
+    }
 
     public static function boot()
     {
@@ -147,12 +162,7 @@ class Ticket extends Model implements HasMedia
     {
         return new Attribute(
             get: function () {
-                $users = $this->project->users;
-                $users->push($this->owner);
-                if ($this->responsible) {
-                    $users->push($this->responsible);
-                }
-                return $users->unique('id');
+                return $this->project->contributors->filter(fn (User $user) => $user->can('view', $this));
             }
         );
     }

@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 use Jeffgreco13\FilamentBreezy\Traits\TwoFactorAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
 use ProtoneMedia\LaravelVerifyNewEmail\MustVerifyNewEmail;
@@ -49,6 +50,7 @@ class User extends Authenticatable implements MustVerifyEmail, FilamentUser, Has
     protected $hidden = [
         'password',
         'remember_token',
+        'creation_token',
     ];
 
     /**
@@ -66,7 +68,7 @@ class User extends Authenticatable implements MustVerifyEmail, FilamentUser, Has
 
         static::creating(function (User $item) {
             if ($item->type == 'db') {
-                $item->password = bcrypt(uniqid());
+                $item->password = bcrypt(Str::random(48));
                 $item->creation_token = Uuid::uuid4()->toString();
             }
         });

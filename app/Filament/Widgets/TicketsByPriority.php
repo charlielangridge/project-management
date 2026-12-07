@@ -33,7 +33,7 @@ class TicketsByPriority extends ChartWidget
 
     public function getData(): array
     {
-        $data = TicketPriority::withCount('tickets')->get();
+        $data = TicketPriority::withCount(['tickets' => fn ($query) => $query->visibleTo(auth()->user())])->get();
         return [
             'datasets' => [
                 [

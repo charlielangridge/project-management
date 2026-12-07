@@ -17,6 +17,8 @@ use Filament\Resources\Resource;
 use Filament\Tables\Table;
 use Filament\Actions;
 use Filament\Tables;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 
 class TimesheetResource extends Resource
 {
@@ -43,7 +45,19 @@ class TimesheetResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        return auth()->user()->can('List timesheet data');
+        return static::canViewAny();
+    }
+
+    public static function canViewAny(): bool
+    {
+        return Gate::allows('List timesheet data');
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        Gate::authorize('List timesheet data');
+
+        return parent::getEloquentQuery()->whereHas('ticket', fn (Builder $tickets) => $tickets->visibleTo(auth()->user()));
     }
 
     public static function form(Schema $form): Schema

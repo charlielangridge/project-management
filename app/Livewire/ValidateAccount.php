@@ -8,13 +8,22 @@ use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class ValidateAccount extends Component implements HasForms
 {
     use InteractsWithForms;
 
+    #[Locked]
     public User $user;
+
+    #[Locked]
+    public string $token;
+
+    public array $data = [];
 
     public function mount()
     {
@@ -33,6 +42,12 @@ class ValidateAccount extends Component implements HasForms
                 ->password()
                 ->required()
                 ->confirmed()
+                ->rule(Password::min(12))
+                ->rule(fn () => function (string $attribute, string $value, \Closure $fail): void {
+                    if (strlen($value) > 72) {
+                        $fail(__('The password must be no more than 72 bytes.'));
+                    }
+                })
                 ->label(__('Account password'))
                 ->placeholder(__('Choose your account password')),
 
@@ -44,14 +59,26 @@ class ValidateAccount extends Component implements HasForms
         ];
     }
 
+    protected function getFormStatePath(): string
+    {
+        return 'data';
+    }
+
     public function validateAccount(): void
     {
+        abort_if(auth()->check(), 403);
         $data = $this->form->getState();
-        $this->user->creation_token = null;
-        $this->user->password = bcrypt($data['password']);
-        $this->user->email_verified_at = now();
-        $this->user->save();
-        auth()->login($this->user);
+        $updated = User::whereKey($this->user->getKey())
+            ->where('type', 'db')
+            ->where('creation_token', $this->token)
+            ->whereNull('email_verified_at')
+            ->update([
+                'creation_token' => null,
+                'password' => Hash::make($data['password']),
+                'email_verified_at' => now(),
+            ]);
+        abort_unless($updated === 1, 404);
+        auth()->login($this->user->refresh());
         Notification::make()
             ->success()
             ->title(__('Account verified'))

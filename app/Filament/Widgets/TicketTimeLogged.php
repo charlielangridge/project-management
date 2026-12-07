@@ -33,7 +33,7 @@ class TicketTimeLogged extends ChartWidget
 
     public function getData(): array
     {
-        $query = Ticket::query();
+        $query = Ticket::visibleTo(auth()->user());
         $query->has('hours');
         $query->limit(10);
         return [

@@ -1,4 +1,5 @@
 <div class="w-full flex flex-col gap-5">
+    @can('update', $ticket)
     <form wire:submit.prevent="perform" class="w-full">
         {{ $this->form }}
 
@@ -7,6 +8,7 @@
             {{ __('Upload') }}
         </button>
     </form>
+    @endcan
 
     <div class="w-full flex flex-col gap-1 pt-3">
         <div class="w-full">

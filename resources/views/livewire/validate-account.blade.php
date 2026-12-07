@@ -1,4 +1,4 @@
-<x-filament::layouts.card>
+<div>
 
     <form wire:submit.prevent="validateAccount">
 
@@ -20,4 +20,4 @@
     </form>
 
 
-</x-filament::layouts.card>
+</div>

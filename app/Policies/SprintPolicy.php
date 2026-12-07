@@ -77,6 +77,6 @@ class SprintPolicy
      */
     public function delete(User $user, Sprint $sprint)
     {
-        return $user->can('Delete sprint');
+        return $user->can('Delete sprint') && $this->update($user, $sprint);
     }
 }

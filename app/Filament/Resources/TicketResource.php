@@ -5,11 +5,9 @@ use BackedEnum;
 
 use App\Filament\Resources\TicketResource\Pages;
 use App\Filament\Resources\TicketResource\RelationManagers;
-use App\Models\Epic;
 use App\Models\Project;
 use App\Models\Ticket;
 use App\Models\TicketPriority;
-use App\Models\TicketRelation;
 use App\Models\TicketStatus;
 use App\Models\TicketType;
 use App\Models\User;
@@ -60,7 +58,7 @@ class TicketResource extends Resource
                                     ->searchable()
                                     ->live()
                                     ->afterStateUpdated(function ($get, $set) {
-                                        $project = Project::where('id', $get('project_id'))->first();
+                                        $project = Project::forMember(auth()->user())->find($get('project_id'));
                                         if ($project?->status_type === 'custom') {
                                             $set(
                                                 'status_id',
@@ -79,11 +77,7 @@ class TicketResource extends Resource
                                             );
                                         }
                                     })
-                                    ->options(fn() => Project::where('owner_id', auth()->user()->id)
-                                        ->orWhereHas('users', function ($query) {
-                                            return $query->where('users.id', auth()->user()->id);
-                                        })->pluck('name', 'id')->toArray()
-                                    )
+                                    ->options(fn() => Project::forMember(auth()->user())->pluck('name', 'id'))
                                     ->default(fn() => request()->get('project'))
                                     ->required(),
                                 Forms\Components\Select::make('epic_id')
@@ -91,7 +85,7 @@ class TicketResource extends Resource
                                     ->searchable()
                                     ->live()
                                     ->options(function ($get, $set) {
-                                        return Epic::where('project_id', $get('project_id'))->pluck('name', 'id')->toArray();
+                                        return Project::forMember(auth()->user())->find($get('project_id'))?->epics()->pluck('name', 'id') ?? [];
                                     }),
                                 Schemas\Components\Grid::make()
                                     ->columns(12)
@@ -132,7 +126,7 @@ class TicketResource extends Resource
                                             ->label(__('Ticket status'))
                                             ->searchable()
                                             ->options(function ($get) {
-                                                $project = Project::where('id', $get('project_id'))->first();
+                                                $project = Project::forMember(auth()->user())->find($get('project_id'));
                                                 if ($project?->status_type === 'custom') {
                                                     return TicketStatus::where('project_id', $project->id)
                                                         ->get()
@@ -146,7 +140,7 @@ class TicketResource extends Resource
                                                 }
                                             })
                                             ->default(function ($get) {
-                                                $project = Project::where('id', $get('project_id'))->first();
+                                                $project = Project::forMember(auth()->user())->find($get('project_id'));
                                                 if ($project?->status_type === 'custom') {
                                                     return TicketStatus::where('project_id', $project->id)
                                                         ->where('is_default', true)
@@ -178,6 +172,7 @@ class TicketResource extends Resource
                             ]),
 
                         Forms\Components\RichEditor::make('content')
+                            ->fileAttachments(false)
                             ->label(__('Ticket content'))
                             ->required()
                             ->columnSpan(2),
@@ -194,12 +189,9 @@ class TicketResource extends Resource
 
                         Forms\Components\Repeater::make('relations')
                             ->itemLabel(function (array $state) {
-                                $ticketRelation = TicketRelation::find($state['id'] ?? 0);
-                                if ($ticketRelation) {
-                                    return __(config('system.tickets.relations.list.' . $ticketRelation->type))
-                                        . ' '
-                                        . $ticketRelation->relation->name
-                                        . ' (' . $ticketRelation->relation->code . ')';
+                                $ticket = Ticket::visibleTo(auth()->user())->find($state['relation_id'] ?? null);
+                                if ($ticket) {
+                                    return $ticket->name . ' (' . $ticket->code . ')';
                                 }
                                 return null;
                             })
@@ -225,7 +217,7 @@ class TicketResource extends Resource
                                             ->searchable()
                                             ->columnSpan(2)
                                             ->options(function ($livewire) {
-                                                $query = Ticket::query();
+                                                $query = Ticket::visibleTo(auth()->user());
                                                 if ($livewire instanceof EditRecord && $livewire->record) {
                                                     $query->where('id', '<>', $livewire->record->id);
                                                 }
@@ -269,8 +261,8 @@ class TicketResource extends Resource
                 ->formatStateUsing(fn($record) => new HtmlString('
                             <div class="flex items-center gap-2 mt-1">
                                 <span class="filament-tables-color-column relative flex h-6 w-6 rounded-md"
-                                    style="background-color: ' . $record->status->color . '"></span>
-                                <span>' . $record->status->name . '</span>
+                                    style="background-color: ' . e($record->status->color) . '"></span>
+                                <span>' . e($record->status->name) . '</span>
                             </div>
                         '))
                 ->sortable()
@@ -289,8 +281,8 @@ class TicketResource extends Resource
                 ->formatStateUsing(fn($record) => new HtmlString('
                             <div class="flex items-center gap-2 mt-1">
                                 <span class="filament-tables-color-column relative flex h-6 w-6 rounded-md"
-                                    style="background-color: ' . $record->priority->color . '"></span>
-                                <span>' . $record->priority->name . '</span>
+                                    style="background-color: ' . e($record->priority->color) . '"></span>
+                                <span>' . e($record->priority->name) . '</span>
                             </div>
                         '))
                 ->sortable()
@@ -331,7 +323,8 @@ class TicketResource extends Resource
                 Tables\Filters\SelectFilter::make('status_id')
                     ->label(__('Status'))
                     ->multiple()
-                    ->options(fn() => TicketStatus::all()->pluck('name', 'id')->toArray()),
+                    ->options(fn() => TicketStatus::whereNull('project_id')
+                        ->orWhereIn('project_id', Project::forMember(auth()->user())->select('id'))->pluck('name', 'id')),
 
                 Tables\Filters\SelectFilter::make('type_id')
                     ->label(__('Type'))

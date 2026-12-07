@@ -13,15 +13,27 @@ use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class TimeLogged extends Component implements HasActions, HasForms, HasTable
 {
     use InteractsWithActions, InteractsWithForms, InteractsWithTable;
 
+    #[Locked]
     public Ticket $ticket;
+
+    public function mount(): void
+    {
+        Gate::authorize('view', $this->ticket);
+    }
+
+    public function hydrate(): void
+    {
+        Gate::authorize('view', $this->ticket);
+    }
 
     protected function getFormModel(): Model|string|null
     {

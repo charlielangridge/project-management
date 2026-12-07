@@ -4,7 +4,7 @@ namespace App\Notifications;
 
 use App\Models\TicketComment;
 use App\Models\User;
-use Filament\Notifications\Actions\Action;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification as FilamentNotification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -71,12 +71,12 @@ class TicketCommented extends Notification implements ShouldQueue
                 __(
                     'Ticket :ticket commented',
                     [
-                        'ticket' => $this->ticketComment->ticket->name
+                        'ticket' => e($this->ticketComment->ticket->name)
                     ]
                 )
             )
             ->icon('heroicon-o-ticket')
-            ->body(fn() => __('by :name', ['name' => $this->ticketComment->user->name]))
+            ->body(fn() => __('by :name', ['name' => e($this->ticketComment->user->name)]))
             ->actions([
                 Action::make('view')
                     ->link()
