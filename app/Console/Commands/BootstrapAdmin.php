@@ -39,9 +39,9 @@ class BootstrapAdmin extends Command
             return self::FAILURE;
         }
 
-        $password = $this->secret('New password (at least 16 characters)', false);
-        if (! is_string($password) || strlen($password) < 16 || strlen($password) > 72 || $password !== $this->secret('Confirm password', false)) {
-            $this->error('Passwords must match and be between 16 and 72 bytes.');
+        $password = $this->secret('New password (at least 8 characters, at most 72 bytes)', false);
+        if (! is_string($password) || mb_strlen($password, 'UTF-8') < 8 || strlen($password) > 72 || $password !== $this->secret('Confirm password', false)) {
+            $this->error('Passwords must match, contain at least 8 characters, and be no more than 72 bytes.');
 
             return self::FAILURE;
         }

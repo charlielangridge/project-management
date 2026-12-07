@@ -7,6 +7,7 @@ use DOMDocument;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class AdminBootstrapTest extends TestCase
@@ -20,11 +21,11 @@ class AdminBootstrapTest extends TestCase
         $this->seed();
         $this->assertDatabaseEmpty('users');
 
-        $password = 'a local bootstrap test password';
+        $password = 'Test123!';
         $this->artisan('app:bootstrap-admin')
             ->expectsQuestion('Full name', 'First Admin')
             ->expectsQuestion('Email address', 'admin@example.test')
-            ->expectsQuestion('New password (at least 16 characters)', $password)
+            ->expectsQuestion('New password (at least 8 characters, at most 72 bytes)', $password)
             ->expectsQuestion('Confirm password', $password)
             ->assertSuccessful();
         $admin = User::sole();
@@ -55,5 +56,28 @@ class AdminBootstrapTest extends TestCase
         $this->app->forgetInstance('session.store');
         $this->withCookie($cookie, $authenticated->getCookie($cookie)->getValue())->get('/')->assertOk();
         $this->assertAuthenticatedAs($admin);
+    }
+
+    #[DataProvider('invalidPasswordLengths')]
+    public function test_bootstrap_rejects_passwords_outside_length_limits(string $password): void
+    {
+        $this->artisan('app:bootstrap-admin')
+            ->expectsQuestion('Full name', 'First Admin')
+            ->expectsQuestion('Email address', 'admin@example.test')
+            ->expectsQuestion('New password (at least 8 characters, at most 72 bytes)', $password)
+            ->expectsOutput('Passwords must match, contain at least 8 characters, and be no more than 72 bytes.')
+            ->assertFailed();
+
+        $this->assertDatabaseEmpty('users');
+        $this->assertDatabaseEmpty('roles');
+    }
+
+    public static function invalidPasswordLengths(): array
+    {
+        return [
+            'seven ASCII characters' => ['Test12!'],
+            'seven multibyte characters' => [str_repeat('é', 7)],
+            'seventy-three bytes' => [str_repeat('é', 36) . '!'],
+        ];
     }
 }
