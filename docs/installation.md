@@ -113,6 +113,39 @@ The platform uses a Queue system for sending notifications and emails, so you ne
 php artisan queue:work
 ```
 
+## Postmark API on Laravel Cloud
+
+In the [Project Manager production environment](https://cloud.laravel.com/ganda-media/project-management/production), configure these environment variables and deploy a revision that includes the Postmark Composer dependencies:
+
+| Variable | Value |
+| --- | --- |
+| `MAIL_MAILER` | `postmark` |
+| `MAIL_FROM_ADDRESS` | `project-management@gandamediasolutions.com` |
+| `MAIL_FROM_NAME` | `Project Manager` |
+| `POSTMARK_API_KEY` | The Postmark **Server API token** for the transactional server, entered as a Cloud secret |
+| `APP_URL` | The public HTTPS URL of the deployed app, not the Laravel Cloud dashboard URL |
+| `QUEUE_CONNECTION` | `sync` for the first email smoke test; no worker is needed. To test queued delivery separately, use an asynchronous connection. For the database queue, set `database`, run migrations, and configure a Cloud worker for `default` (equivalent to `php artisan queue:work database --queue=default`). |
+
+Charlie should confirm that the existing `POSTMARK_API_KEY` secret shown under `gandamediasolutions.com / production` is available to **Project Manager / production**. If it is not already shared there, Charlie must make it available in that environment directly in Cloud. Do not commit the value or paste it into a command or chat. A nonempty `POSTMARK_API_KEY` takes precedence; existing installs can continue using `POSTMARK_TOKEN` when `POSTMARK_API_KEY` is unset or empty. SMTP settings are not used by the Postmark API mailer.
+
+Verify the sender address or its domain in Postmark before testing. For an asynchronous test, confirm that the worker is running the new release with the same mail configuration and consumes the app's default queue.
+
+### Account activation smoke test
+
+1. Once a live send is approved, use the Cloud application shell to run `php artisan tinker`. Create a fresh database user with a unique test inbox you control (replace the example address):
+
+   ```php
+   App\Models\User::create(['name' => 'Postmark Smoke', 'email' => 'replace-with-your-test-inbox@example.com', 'type' => 'db'])->id;
+   ```
+
+   Set `type` explicitly: the account model checks it before the database applies its default. The admin create form currently omits it, so that form does not reliably exercise the activation notification.
+2. With `sync`, `UserCreatedNotification` runs during user creation. For an asynchronous test, check that the worker processes it without a failed job. In Postmark Activity, confirm delivery to the test inbox from `project-management@gandamediasolutions.com`; also confirm the inbox received **Validate your account**.
+3. Open **Verify my account** in a signed-out session. Check that the link points to the app's public HTTPS URL and opens the password form; submit a test password and confirm the account is verified. Remove the disposable user when done.
+
+## Object Storage on Laravel Cloud
+
+Attach the bucket to the Project Manager environment as disk `private`, mark it as the default, and redeploy with the locked `league/flysystem-aws-s3-v3` adapter. Laravel Cloud registers the named disk and sets `FILESYSTEM_DISK`; make sure no custom setting points the default at another disk. There is no need to define `private` in `config/filesystems.php` or copy bucket credentials into app configuration.
+
 ## Database
 
 The last step before being able to serve the **Helper** platform is the installation and configuration of the database.
